@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuroResearch AI — Admin</title>
+<style>
+:root{color-scheme:dark;font-family:Segoe UI,Arial;background:#0e1727;color:#edf4ff}
+body{margin:0;padding:28px}main{max-width:1100px;margin:auto}header{display:flex;align-items:center;gap:14px;margin-bottom:24px}
+.mark{width:48px;height:48px;border-radius:14px;background:#17334b;display:grid;place-items:center;color:#39d4e8;font-size:26px}
+h1{font-size:24px;margin:0}small,.muted{color:#9eb2cd}.card{background:#17243a;border:1px solid #2b405f;border-radius:14px;padding:18px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.stat{background:#20324e;padding:15px;border-radius:10px}
+label{display:block;color:#b9cce4;font-size:13px;margin:10px 0 5px}input,select,textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #3a5276;border-radius:8px;background:#101b2d;color:#fff}
+button{border:0;border-radius:8px;padding:10px 14px;background:#287c9c;color:white;font-weight:600;cursor:pointer;margin:5px 5px 5px 0}button.secondary{background:#344965}button.danger{background:#8d3946}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid #30435f;vertical-align:top}th{color:#a9c2df}
+.scroll{overflow:auto}.key{font:600 15px Consolas,monospace;letter-spacing:1px;color:#7ce6f2;word-break:break-all}.hidden{display:none}
+.notice{padding:12px;border-radius:8px;background:#263d5a;margin:10px 0}.error{background:#5c2733}.success{background:#1e4b42}
+@media(max-width:650px){body{padding:14px}}
+</style></head><body><main>
+<header><div class="mark">⌘</div><div><h1>NeuroResearch AI</h1><small>License administration</small></div></header>
+<div class="card"><h2>Create customer license</h2>
+<p class="muted">Manual payment workflow: issue a key only after you have personally confirmed the transfer.</p>
+<div class="grid">
+<div><label>Customer name</label><input id="name" placeholder="Customer full name"></div>
+<div><label>Email</label><input id="email" type="email" placeholder="customer@example.com"></div>
+<div><label>Subscription</label><select id="plan"><option value="1m">1 month</option><option value="3m">3 months</option><option value="6m">6 months</option><option value="12m">12 months</option></select></div>
+<div><label>Amount received</label><input id="amount" type="number" min="0" step="0.01" placeholder="e.g. 1200000"></div>
+<div><label>Currency</label><select id="currency"><option value="IRR">IRR (Rial)</option><option value="TOMAN">Toman</option><option value="EUR">EUR</option><option value="USD">USD</option></select></div>
+<div><label>Payment reference (optional)</label><input id="reference" placeholder="Transfer tracking code"></div></div>
+<label>Admin notes (optional)</label><textarea id="notes" rows="2" placeholder="Discount, sales channel, etc."></textarea>
+<label><input id="confirmed" type="checkbox" style="width:auto"> I have confirmed that payment was received</label>
+<button onclick="createLicense()">Confirm payment & generate license</button><div id="created" class="notice hidden"></div><div id="message" class="notice hidden"></div></div>
+<div class="grid"><div class="stat"><small>Total customers/licenses</small><h2 id="total">—</h2></div><div class="stat"><small>Active licenses</small><h2 id="active">—</h2></div><div class="stat"><small>Pending activation</small><h2 id="pending">—</h2></div></div>
+<div class="card"><h2>Customer licenses</h2><button class="secondary" onclick="loadLicenses()">Refresh</button><button class="secondary" onclick="downloadCsv()">Export CSV</button>
+<div class="scroll"><table><thead><tr><th>Customer</th><th>Plan</th><th>Payment</th><th>Status</th><th>Activation / expiry</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</main><script>
+async function api(path,method='GET',body=null){let headers={'Content-Type':'application/json'};let res=await fetch(path,{method,headers,body:body?JSON.stringify(body):null});let data;try{data=await res.json()}catch{data={detail:res.statusText}}if(!res.ok)throw Error(data.detail||'Request failed');return data}
+function msg(t,err=false){let e=document.getElementById('message');e.textContent=t;e.className='notice '+(err?'error':'success')}
+async function createLicense(){try{if(!document.getElementById('confirmed').checked)throw Error('Confirm payment first.');let v=id=>document.getElementById(id).value;let p={customer_name:v('name'),email:v('email'),plan:v('plan'),payment_amount:Number(v('amount')),payment_currency:v('currency'),payment_reference:v('reference'),payment_confirmed:true,notes:v('notes')};let r=await api('/admin/licenses','POST',p);let box=document.getElementById('created');box.className='notice success';box.innerHTML='<b>License created. Copy and send this key now — it will not be shown again.</b><p class="key"></p><button onclick="navigator.clipboard.writeText(document.querySelector(\\'.key\\').textContent)">Copy key</button>';box.querySelector('.key').textContent=r.license_key;msg('License created successfully.');loadLicenses()}catch(e){msg(e.message,true)}}
+async function loadLicenses(){try{let a=await api('/admin/licenses');document.getElementById('rows').innerHTML='';document.getElementById('total').textContent=a.length;document.getElementById('active').textContent=a.filter(x=>x.status==='active').length;document.getElementById('pending').textContent=a.filter(x=>x.status==='pending').length;a.forEach(x=>{let tr=document.createElement('tr');let c=document.createElement('td');c.textContent=x.customer_name+'\\n'+x.email;let p=document.createElement('td');p.textContent=x.plan_label;let pay=document.createElement('td');pay.textContent=x.payment_amount+' '+x.payment_currency+'\\n'+(x.payment_reference||'');let st=document.createElement('td');st.textContent=x.status;let dates=document.createElement('td');dates.textContent='Activated: '+(x.activated_at||'Not yet')+'\\nExpires: '+(x.expires_at||'On first activation');let act=document.createElement('td');act.innerHTML='<button class="secondary" data-action="extend">Extend</button><button class="secondary" data-action="reset">Reset device</button><button class="danger" data-action="revoke">Revoke</button>';act.querySelector('[data-action=extend]').onclick=()=>extend(x.id);act.querySelector('[data-action=reset]').onclick=()=>action(x.id,'reset-device');act.querySelector('[data-action=revoke]').onclick=()=>{if(confirm('Revoke this license?'))action(x.id,'revoke')};[c,p,pay,st,dates,act].forEach(td=>tr.appendChild(td));document.getElementById('rows').appendChild(tr)})}catch(e){msg(e.message,true)}}
+async function extend(id){let p=prompt('Add duration: 1m, 3m, 6m, or 12m');if(!p)return;if(!['1m','3m','6m','12m'].includes(p)){msg('Use 1m, 3m, 6m, or 12m',true);return}try{await api('/admin/licenses/'+id+'/extend','POST',{plan:p});msg('Subscription extended.');loadLicenses()}catch(e){msg(e.message,true)}}
+async function action(id,what){try{await api('/admin/licenses/'+id+'/'+what,'POST',{});msg('Action completed.');loadLicenses()}catch(e){msg(e.message,true)}}
+async function downloadCsv(){try{let r=await fetch('/admin/export');if(!r.ok)throw Error('Export failed');let b=await r.blob(),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='neuroresearch_licenses.csv';a.click();URL.revokeObjectURL(u)}catch(e){msg(e.message,true)}}
+loadLicenses();
+</script></body></html>
